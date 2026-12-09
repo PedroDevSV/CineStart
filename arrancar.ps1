@@ -7,6 +7,7 @@
 #   .\arrancar.ps1 reset        para y BORRA los datos locales
 #
 # Si PowerShell no deja ejecutar scripts:  powershell -ExecutionPolicy Bypass -File .\arrancar.ps1
+# O doble clic en CineStart.bat, que hace eso mismo y abre la web al terminar.
 param(
     [ValidateSet("local", "nube", "parar", "reset")][string]$Modo = "local",
     [switch]$Demo

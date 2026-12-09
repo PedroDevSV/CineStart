@@ -32,6 +32,8 @@ cd CineStart
 ./arrancar.sh            # Windows (PowerShell): .\arrancar.ps1
 ```
 
+En Windows también vale **doble clic en `CineStart.bat`**: lanza `arrancar.ps1` (sin tener que cambiar la política de PowerShell) y, cuando todo está en marcha, abre la web en el navegador. Acepta las mismas opciones (`CineStart.bat local -Demo`, `CineStart.bat parar`).
+
 Ese único comando comprueba Docker, crea `environment/.env` con un `JWT_SECRET` aleatorio si no existe, construye las imágenes, levanta los cinco contenedores, siembra las bases y **espera a que la API esté sana** antes de dar las direcciones. La primera vez tarda unos minutos.
 
 | Qué | URL |
@@ -158,6 +160,7 @@ La **CI** (GitHub Actions, `.github/workflows/ci.yml`) se ejecuta en cada PR, en
 CineStart/
 ├── .github/workflows/ci.yml     CI: lint, build web, pruebas del motor y de la API, arranque completo con Docker
 ├── arrancar.sh · arrancar.ps1   arranque con un comando (Linux/macOS/Git Bash · Windows)
+├── CineStart.bat                Windows: doble clic para arrancar y abrir la web
 ├── Makefile                     atajos: up, demo, logs, estado, admin, simular, pruebas, reentrenar
 ├── environment/                 Todo lo de Docker
 │   ├── docker-compose.yml           modo nube: web + api

@@ -23,6 +23,7 @@ Formato: qué cambió en cada entrega y por qué. Los números de pruebas son lo
 
 ### Automatización
 - **Arranque con un comando:** `./arrancar.sh` (Linux/macOS/Git Bash) y `.\arrancar.ps1` (Windows). Comprueba Docker, crea el `.env` con secreto aleatorio, construye, levanta, espera a `/salud` y da las direcciones. Modos `local`, `nube`, `parar`, `reset` y `--demo`.
+- **`CineStart.bat`**: en Windows, doble clic para arrancar (llama a `arrancar.ps1`) y abrir la web en el navegador.
 - `Makefile` con atajos (`up`, `demo`, `logs`, `estado`, `admin`, `simular`, `pruebas`, `lint`, `reentrenar`).
 - `herramientas/crear_admin.py` (sustituye al `UPDATE` a mano) y `herramientas/simular_uso.py` (usuarios `sim_*` con uso simulado a partir del motor real, para que el panel tenga datos; no escribe en Neon salvo con `--permitir-nube`).
 - CI: nuevo job **«Arranque con un comando»** que ejecuta `./arrancar.sh local --demo` en una máquina limpia y prueba `/salud`, la web y sus cabeceras; tags `v*`; `ruff` también sobre `scripts/`.
