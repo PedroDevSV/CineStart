@@ -1,0 +1,32 @@
+{
+  "version": "content-v1.0",
+  "entrenado": "2026-11-11T18:24:52Z",
+  "datos": {
+    "entrada": "tmdb_5000_clean.csv",
+    "peliculas": 4795
+  },
+  "parametros": {
+    "W_SOUP": 0.7,
+    "W_OVERVIEW": 0.3,
+    "SVD_DIM": 100,
+    "k": 12,
+    "TOP_NEIGHBORS": 50,
+    "M_QUANTILE": 0.8,
+    "SEED": 42
+  },
+  "metricas": {
+    "varianza_svd": 0.1877,
+    "silueta": 0.1349,
+    "C": 6.0933,
+    "m": 959.0,
+    "cola_larga": 2394
+  },
+  "scikit_learn": "1.7.2",
+  "ficheros": {
+    "movies_features.parquet": "c65404ba5007377485d533d9c463d38e1274305194717b9a0035f01560c4af5c",
+    "neighbors_top50.parquet": "941dd62eebcbbea9167fc2a261d2eb61b9411cb42da3d1a67f4e1dfdd6f17bf4",
+    "embeddings.npy": "278c903a6eee830da08472db45250104c2cdcf88641348cdb0afea4ee9c57819",
+    "model.joblib": "44e87fc3b98c4cdd8e73e816e3e53f679e61862c06e34f8668dedc8cd4f28cd5"
+  },
+  "nota": "Ficha creada en NF4 para los artefactos ya versionados; reentrenar con features.py da los mismos clusters y embeddings (diferencia máxima 5e-10)."
+}

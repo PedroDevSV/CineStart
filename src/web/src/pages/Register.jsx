@@ -14,6 +14,7 @@ function validate(v) {
   if (!ALIAS_RE.test(v.alias.trim())) e.alias = 'Entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo.';
   if (!EMAIL_RE.test(v.email.trim())) e.email = 'Introduce un email válido.';
   if (v.password.length < 8) e.password = 'Al menos 8 caracteres.';
+  else if (new TextEncoder().encode(v.password).length > 72) e.password = 'Demasiado larga (máximo 72 bytes).';
   if (v.confirm !== v.password) e.confirm = 'Las contraseñas no coinciden.';
   if (!v.privacy) e.privacy = 'Necesitamos que aceptes el aviso de privacidad.';
   return e;

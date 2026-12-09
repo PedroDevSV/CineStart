@@ -48,8 +48,17 @@ def cargar():
     for mid, extra in mongo.repartos().items():
         if mid in peliculas:
             peliculas[mid].update({k: v for k, v in extra.items() if v})
+    global MODEL_VERSION
     motor = Motor(config.ARTEFACTOS)
-    log.info("Catálogo: %d películas · motor %s con %d", len(peliculas), VERSION, len(motor.ids))
+    MODEL_VERSION = motor.version
+    log.info("Catálogo: %d películas · modelo %s con %d", len(peliculas), MODEL_VERSION, len(motor.ids))
+
+
+def info_modelo():
+    """Ficha del modelo cargado (artefactos/modelo.json) sin las huellas de los ficheros."""
+    if not motor:
+        return {"version": MODEL_VERSION}
+    return {k: v for k, v in motor.info.items() if k != "ficheros"}
 
 
 # ------------------------------------------------------------------ formato para la web

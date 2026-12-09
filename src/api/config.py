@@ -21,6 +21,13 @@ TMDB_TOKEN = os.getenv("TMDB_TOKEN", "")          # «token de lectura» (v4) de
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 JWT_DIAS = int(os.getenv("JWT_DIAS", "7"))
 
+# Límite de intentos de login: N fallos seguidos por alias (o por IP) bloquean durante X minutos
+LOGIN_MAX_FALLOS = int(os.getenv("LOGIN_MAX_FALLOS", "5"))
+LOGIN_BLOQUEO_MIN = int(os.getenv("LOGIN_BLOQUEO_MIN", "15"))
+
+# Nivel de log (DEBUG, INFO, WARNING...). Los logs nunca llevan contraseñas, emails ni tokens.
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+
 ARTEFACTOS = Path(os.getenv("ARTEFACTOS", AQUI.parent / "artefactos"))
 CARPETA_MODELS = Path(os.getenv("CARPETA_MODELS", AQUI.parent / "models"))
 
@@ -29,5 +36,6 @@ CORS_ORIGINS = [o.strip() for o in os.getenv(
     "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5180,http://127.0.0.1:5180",
 ).split(",") if o.strip()]
 
-if not JWT_SECRET:
-    raise SystemExit("Falta JWT_SECRET en api/.env (una cadena larga y aleatoria).")
+if len(JWT_SECRET) < 32:
+    raise SystemExit("JWT_SECRET falta o es demasiado corto en el .env: pon una cadena aleatoria de 32 caracteres o más "
+                     "(por ejemplo: python -c \"import secrets; print(secrets.token_hex(32))\").")

@@ -20,6 +20,13 @@ def abrir():
                             headers={"Authorization": f"Bearer {config.TMDB_TOKEN}", "accept": "application/json"})
 
 
+def cerrar():
+    global _cliente
+    if _cliente is not None:
+        _cliente.close()
+    _cliente = None
+
+
 def activo():
     return _cliente is not None
 

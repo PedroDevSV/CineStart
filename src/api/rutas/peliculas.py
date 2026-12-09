@@ -1,5 +1,5 @@
 """Catálogo, ficha, búsqueda, onboarding y recomendaciones."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 import catalogo as cat
 import db
@@ -20,7 +20,7 @@ def onboarding(generos: str = "", user=Depends(get_user)):
 
 
 @router.get("/peliculas/buscar")
-def buscar(q: str = "", user=Depends(get_user)):
+def buscar(q: str = Query("", max_length=100), user=Depends(get_user)):
     return cat.buscar(q)
 
 

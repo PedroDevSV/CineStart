@@ -11,21 +11,40 @@ import config
 
 log = logging.getLogger("cinestart")
 _db = None
+_cliente = None
 
 
 def abrir():
-    global _db
+    global _db, _cliente
     if not config.MONGO_URI:
         log.warning("MONGO_URI vacío: sin MongoDB (el reparto saldrá de TMDB y el email no se guardará).")
         return
-    cliente = MongoClient(config.MONGO_URI, serverSelectionTimeoutMS=8000, appname="cinestart-api")
-    cliente.admin.command("ping")
-    _db = cliente[config.MONGO_DB]
+    _cliente = MongoClient(config.MONGO_URI, serverSelectionTimeoutMS=8000, appname="cinestart-api")
+    _cliente.admin.command("ping")
+    _db = _cliente[config.MONGO_DB]
     _db[config.MONGO_CONTACTOS].create_index([("email", ASCENDING)], unique=True)
+
+
+def cerrar():
+    global _db, _cliente
+    if _cliente is not None:
+        _cliente.close()
+    _db = _cliente = None
 
 
 def activo():
     return _db is not None
+
+
+def comprobar():
+    """Para /salud: 'ok', 'no configurado' o 'error: ...' (hace un ping real)."""
+    if not activo():
+        return "no configurado"
+    try:
+        _db.command("ping")
+        return "ok"
+    except Exception as e:
+        return f"error: {type(e).__name__}"
 
 
 def detalles():

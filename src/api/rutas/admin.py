@@ -2,11 +2,12 @@
 from datetime import timedelta
 from itertools import combinations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 import catalogo as cat
 import db
+import monitor
 from rutas.auth import borrar_usuario
 from seguridad import require_admin
 
@@ -143,7 +144,7 @@ def kpis(dias: int = 30, admin=Depends(require_admin)):
 
 # ------------------------------------------------------------------ catálogo (solo consulta)
 @router.get("/peliculas")
-def peliculas(buscar: str = "", nunca_recomendadas: bool = False, pagina: int = 1, tam: int = 20,
+def peliculas(buscar: str = Query("", max_length=100), nunca_recomendadas: bool = False, pagina: int = 1, tam: int = 20,
               orden: str = "recommended", admin=Depends(require_admin)):
     veces = {r["movie_id"]: r["n"] for r in db.filas("SELECT movie_id, count(*) AS n FROM recommendations GROUP BY movie_id")}
     notas = {r["movie_id"]: r for r in db.filas(
@@ -166,6 +167,7 @@ def peliculas(buscar: str = "", nunca_recomendadas: bool = False, pagina: int = 
     }
     items.sort(key=claves.get(orden, claves["recommended"]))
     tam = max(1, min(tam, 100))
+    pagina = max(1, pagina)
     pagina_items = items[(pagina - 1) * tam: pagina * tam]
     return {
         "items": [{**cat.a_web(p), "times_recommended": n, "app_rating": media, "app_ratings_count": cuantas}
@@ -176,7 +178,7 @@ def peliculas(buscar: str = "", nunca_recomendadas: bool = False, pagina: int = 
 
 # ------------------------------------------------------------------ usuarios
 @router.get("/usuarios")
-def usuarios(buscar: str = "", estado: str = "", admin=Depends(require_admin)):
+def usuarios(buscar: str = Query("", max_length=60), estado: str = "", admin=Depends(require_admin)):
     filas = db.filas("""SELECT u.id, u.alias, u.role, u.active, u.created_at, count(r.movie_id) AS ratings_count
                         FROM users u LEFT JOIN ratings r ON r.user_id = u.id
                         GROUP BY u.id ORDER BY u.created_at DESC""")
@@ -204,6 +206,12 @@ def borrar(user_id: int, admin=Depends(require_admin)):
 
 
 # ------------------------------------------------------------------ uso
+@router.get("/metricas")
+def metricas(admin=Depends(require_admin)):
+    """Monitorización de la API: peticiones por ruta, tiempos (p50/p95), errores 5xx y versión del modelo."""
+    return {**monitor.resumen(), "modelo": cat.info_modelo(), "peliculas": len(cat.peliculas)}
+
+
 @router.get("/uso")
 def uso(dias: int = 30, admin=Depends(require_admin)):
     dias = max(1, min(dias, 365))

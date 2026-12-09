@@ -1,4 +1,5 @@
 """PostgreSQL (Neon): un pool de conexiones y tres ayudas para no repetir código."""
+import logging
 from datetime import datetime, timezone
 
 from psycopg.rows import dict_row
@@ -6,14 +7,17 @@ from psycopg_pool import ConnectionPool
 
 import config
 
+log = logging.getLogger("cinestart")
 pool: ConnectionPool | None = None
 
 
 def abrir():
     global pool
     # conninfo vacío = libpq usa las variables PG* del .env
+    # check: antes de prestar una conexión se comprueba que sigue viva (Neon cierra las inactivas)
     pool = ConnectionPool(config.DATABASE_URL, min_size=1, max_size=8, open=True,
-                          kwargs={"row_factory": dict_row, "autocommit": True})
+                          kwargs={"row_factory": dict_row, "autocommit": True},
+                          check=ConnectionPool.check_connection, max_idle=300)
     pool.wait(timeout=20)
     preparar_esquema()
 
@@ -57,7 +61,8 @@ class _Tx:
 
 
 def preparar_esquema():
-    """Lo único que añade la API al esquema de Neon: la tabla de «Mi lista»."""
+    """Lo único que añade la API al esquema de Neon: la tabla de «Mi lista» y un índice único
+    del alias sin distinguir mayúsculas (así dos registros a la vez no pueden repetir alias)."""
     ejecutar("""
         CREATE TABLE IF NOT EXISTS user_list (
             user_id   INTEGER   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -65,6 +70,10 @@ def preparar_esquema():
             added_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
             PRIMARY KEY (user_id, movie_id)
         )""")
+    try:
+        ejecutar("CREATE UNIQUE INDEX IF NOT EXISTS users_alias_lower_uk ON users (lower(alias))")
+    except Exception as e:   # p. ej. si ya hubiera alias repetidos: la API sigue (la comprobación previa se mantiene)
+        log.warning("No se pudo crear el índice único de alias (%s)", type(e).__name__)
 
 
 def utc(dt):

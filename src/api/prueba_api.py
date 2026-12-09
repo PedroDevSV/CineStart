@@ -9,7 +9,7 @@ import os
 import sys
 
 os.environ["DATABASE_URL"] = os.environ.get("PRUEBA_PG", "host=127.0.0.1 port=55432 user=postgres dbname=cinestart")
-os.environ.setdefault("JWT_SECRET", "secreto-de-prueba")
+os.environ.setdefault("JWT_SECRET", "secreto-de-prueba-0123456789abcdef-0123")
 os.environ["TMDB_TOKEN"] = "falso"
 os.environ["MONGO_URI"] = "mongodb://falso"
 for k in ("PGHOST", "PGPASSWORD", "PGUSER", "PGDATABASE"):
@@ -80,7 +80,9 @@ with TestClient(app) as cli:
     db.ejecutar("DELETE FROM recommendations WHERE movie_id = 496243")
     db.ejecutar("DELETE FROM movie_genre WHERE movie_id = 496243")
     db.ejecutar("DELETE FROM movies WHERE id = 496243")
-    ok(cli.get("/salud").json()["peliculas"] >= 4795, "arranca y carga el catálogo")
+    s = cli.get("/salud")
+    ok(s.status_code == 200 and s.json()["peliculas"] >= 4795 and s.json()["postgres"] == "ok", "arranca y carga el catálogo")
+    ok(s.json()["modelo"] == "content-v1.0" and s.headers.get("x-request-id"), "/salud da la versión del modelo e id de petición")
 
     r = cli.post("/auth/registro", json={"alias": "prueba_api", "email": "Prueba@Ejemplo.com", "password": "clave1234"})
     ok(r.status_code == 201, f"registro ({r.status_code})")
@@ -95,6 +97,30 @@ with TestClient(app) as cli:
     ok(cli.post("/auth/login", json={"alias": "lucia_cine", "password": "loquesea"}).status_code == 401,
        "usuarios de ejemplo con hash falso no rompen el login")
     ok(cli.get("/auth/yo").status_code == 401, "sin token -> 401")
+
+    # ---------------------------------------------------------------- NF4: seguridad y validaciones
+    larga = "ñ" * 40                                   # 40 caracteres pero 80 bytes
+    ok(cli.post("/auth/registro", json={"alias": "clave_larga", "email": "l@l.es", "password": larga}).status_code == 422,
+       "contraseña de más de 72 bytes -> 422 (no 500)")
+    ok(cli.post("/auth/login", json={"alias": "prueba_api", "password": larga}).status_code == 401, "y en el login -> 401")
+    ok(cli.post("/auth/registro", json={"alias": "x" * 61, "email": "a@b.es", "password": "clave1234"}).status_code == 422,
+       "campos demasiado largos -> 422")
+    ok(db.fila("SELECT 1 AS n FROM pg_indexes WHERE indexname = 'users_alias_lower_uk'") is not None,
+       "índice único de alias sin mayúsculas")
+    from seguridad import limite_ip, limite_login
+    limite_login.vaciar()
+    limite_ip.vaciar()
+    codigos = [cli.post("/auth/login", json={"alias": "prueba_api", "password": "mala-mala"}).status_code for _ in range(5)]
+    r = cli.post("/auth/login", json={"alias": "prueba_api", "password": "clave1234"})
+    ok(codigos == [401] * 5 and r.status_code == 429 and int(r.headers["retry-after"]) > 0,
+       "5 fallos seguidos bloquean el alias (429 con Retry-After), aunque luego acierte")
+    ok(cli.post("/auth/login", json={"alias": "otro_alias", "password": "x"}).status_code == 401, "el bloqueo es solo para ese alias")
+    limite_login.vaciar()
+    limite_ip.vaciar()
+    ok(cli.post("/auth/login", json={"alias": "prueba_api", "password": "clave1234"}).status_code == 200, "pasado el bloqueo entra")
+    ok(cli.put("/usuarios/yo/generos", json={"genre_ids": [878, 53, 18, 28]}, headers=h).status_code == 422, "más de 3 géneros -> 422")
+    ok(cli.put("/usuarios/yo/generos", json={"genre_ids": [123456]}, headers=h).status_code == 422, "género que no existe -> 422")
+    ok(cli.get("/peliculas/buscar", params={"q": "a" * 101}, headers=h).status_code == 422, "búsqueda demasiado larga -> 422")
 
     ok(cli.put("/usuarios/yo/generos", json={"genre_ids": [878, 53]}, headers=h).json()["genre_ids"] == [878, 53], "géneros")
     onb = cli.get("/onboarding/peliculas?generos=878,53", headers=h).json()
@@ -179,6 +205,27 @@ with TestClient(app) as cli:
     ok(u["totals"]["registrations"] >= 1 and u["funnel"][1]["value"] >= 1 and len(u["series"]) == 7, "uso y embudo")
     me = cli.get("/auth/yo", headers=ha).json()
     ok(cli.delete(f"/admin/usuarios/{me['id']}", headers=ha).status_code == 400, "no puede borrarse a sí mismo")
+
+    # ---------------------------------------------------------------- NF4: monitorización y errores
+    m = cli.get("/admin/metricas", headers=ha).json()
+    ok(m["peticiones"] > 50 and m["por_estado"].get("2xx") and m["modelo"]["version"] == "content-v1.0"
+       and any(x["ruta"] == "GET /recomendaciones" and x["p95_ms"] is not None for x in m["rutas"]),
+       "métricas: peticiones por ruta, p50/p95 y versión del modelo")
+    ok(not any("496243" in x["ruta"] or "q=" in x["ruta"] for x in m["rutas"]), "las métricas guardan la plantilla de la ruta, no ids ni búsquedas")
+    ok(cli.get("/admin/metricas", headers=h).status_code == 403, "métricas solo para admin")
+
+    def romper():
+        raise RuntimeError("fallo de prueba")
+    app.add_api_route("/_prueba_fallo", romper)
+    r = cli.get("/_prueba_fallo", headers={"X-Request-ID": "prueba-123"})
+    ok(r.status_code == 500 and r.json()["request_id"] == "prueba-123" and "Traceback" not in r.text,
+       "un error no controlado -> 500 en JSON con id de petición (sin detalles internos)")
+    ok(cli.get("/admin/metricas", headers=ha).json()["ultimos_errores"][-1]["id"] == "prueba-123", "y queda en las métricas")
+    fila_real = db.fila
+    db.fila = lambda *a, **k: (_ for _ in ()).throw(ConnectionError("caída simulada"))
+    r = cli.get("/salud")
+    db.fila = fila_real
+    ok(r.status_code == 503 and r.json()["postgres"].startswith("error"), "/salud -> 503 si PostgreSQL no responde")
 
     # ---------------------------------------------------------------- borrar cuenta (derecho de supresión)
     ok(cli.delete("/auth/yo", headers=h).status_code == 204, "borrar mi cuenta")

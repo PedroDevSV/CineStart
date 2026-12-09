@@ -8,6 +8,8 @@ Conecta la web con Neon (PostgreSQL), MongoDB Atlas, la API de TMDB y el motor d
 """
 import logging
 import threading
+import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -20,10 +22,12 @@ import catalogo
 import config
 import db
 import mongo
+import monitor
 import tmdb
 from rutas import admin, auth, biblioteca, peliculas
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)   # sin una línea por cada llamada a TMDB
 log = logging.getLogger("cinestart")
 
 
@@ -48,12 +52,41 @@ async def arranque(app: FastAPI):
     threading.Thread(target=recargar_cada_5_min, daemon=True).start()
     yield
     parar.set()
+    tmdb.cerrar()
+    mongo.cerrar()
     db.cerrar()
+    log.info("API detenida (conexiones cerradas)")
 
 
-app = FastAPI(title="CineStart API", version="1.0", lifespan=arranque)
+app = FastAPI(title="CineStart API", version="1.0.0", lifespan=arranque)
+
+
+@app.middleware("http")
+async def medir(request: Request, call_next):
+    """Id de petición, cabeceras de seguridad, una línea de log y las métricas de /admin/metricas."""
+    id_peticion = request.headers.get("x-request-id", "")[:64] or uuid.uuid4().hex[:12]
+    t0 = time.perf_counter()
+    try:
+        resp = await call_next(request)
+    except Exception:
+        log.exception("Error no controlado en %s %s [id %s]", request.method, request.url.path, id_peticion)
+        resp = JSONResponse(status_code=500, content={"detail": "Ha fallado algo en el servidor. Inténtalo de nuevo.",
+                                                      "request_id": id_peticion})
+    ms = (time.perf_counter() - t0) * 1000
+    plantilla = getattr(request.scope.get("route"), "path", None) or "otra"
+    ruta = f"{request.method} {plantilla}"
+    if request.method != "OPTIONS":
+        monitor.registrar(ruta, resp.status_code, ms, id_peticion)
+        nivel = logging.WARNING if resp.status_code >= 500 or ms > 2000 else logging.INFO
+        log.log(nivel, "%s %s %.0f ms [id %s]", ruta, resp.status_code, ms, id_peticion)
+    resp.headers["X-Request-ID"] = id_peticion
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_credentials=False,
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Request-ID", "Retry-After"])
 
 
 @app.exception_handler(RequestValidationError)
@@ -65,13 +98,22 @@ async def datos_no_validos(request: Request, exc: RequestValidationError):
 
 @app.get("/salud")
 def salud():
-    return {
-        "postgres": "ok",
-        "mongodb": "ok" if mongo.activo() else "no configurado",
+    """Comprueba de verdad cada dependencia. 503 si falla PostgreSQL (sin él la app no funciona);
+    Mongo y TMDB son opcionales: si fallan se informa, pero la API sigue «sana»."""
+    try:
+        db.fila("SELECT 1")
+        pg = "ok"
+    except Exception as e:
+        pg = f"error: {type(e).__name__}"
+    estado = {
+        "postgres": pg,
+        "mongodb": mongo.comprobar(),
         "tmdb": "ok" if tmdb.activo() else "no configurado",
         "peliculas": len(catalogo.peliculas),
         "modelo": catalogo.MODEL_VERSION,
+        "segundos_activa": int(time.time() - monitor.INICIO),
     }
+    return JSONResponse(status_code=200 if pg == "ok" else 503, content=estado)
 
 
 for r in (auth.router, peliculas.router, biblioteca.router, admin.router):
