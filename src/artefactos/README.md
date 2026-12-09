@@ -10,6 +10,23 @@ python features.py --csv ../../data/tmdb_5000_clean.csv --out ../artefactos/
 
 // Esto tarda unos 5 segundos y siempre da el mismo resultado, porque usa una semilla fija (`SEED = 42`).
 // La API los carga en memoria una sola vez, al arrancar; después ya no vuelve a leer el CSV.
+// Para cambiar el modelo en uso es mejor `scripts/reentrenar.py`: entrena aparte, pasa las pruebas y compara antes de sustituir.
+
+---
+
+## modelo.json · ficha del modelo
+
+// Esto dice qué versión de modelo es y cómo se entrenó. Lo escribe `features.py` en cada entrenamiento.
+
+| Campo | Qué es |
+|---|---|
+| `version` | // Esto es el nombre de la versión (`content-v1.0`); la API lo enseña en `/salud` y lo guarda con cada recomendación |
+| `entrenado` | // Esto es la fecha del entrenamiento (UTC) |
+| `datos` | // Esto es el CSV de entrada y cuántas películas salieron |
+| `parametros` | // Esto son los ajustes usados (pesos del texto, dimensiones, k, semilla…) |
+| `metricas` | // Esto es cómo salió: varianza del SVD, silueta de los clusters, C y m de la nota ponderada, cuántas de cola larga |
+| `scikit_learn` | // Esto es la versión de scikit-learn con la que se generó `model.joblib` |
+| `ficheros` | // Esto es la huella SHA-256 de cada artefacto: si un fichero cambia, cambia su huella |
 
 ---
 

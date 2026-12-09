@@ -1,6 +1,6 @@
 # CineStart · Especificación técnica
 
-Documento técnico de referencia del sistema **tal y como está implementado** (entrega NF3). El [README](./README.md) explica cómo arrancarlo; el [TO-DO](./TO-DO.md) recoge lo pendiente. Los README de cada módulo ([api](./src/api/README.md), [web](./src/web/README.md), [models](./src/models/README.md)) detallan su código.
+Documento técnico de referencia del sistema **tal y como está implementado** (entrega final NF4, tag `v1.0.0`). El [README](./README.md) explica cómo arrancarlo y operarlo; el [CHANGELOG](./CHANGELOG.md) recoge los cambios de cada entrega; [docs/DESPLIEGUE.md](./docs/DESPLIEGUE.md), las opciones de despliegue. Los README de cada módulo ([api](./src/api/README.md), [web](./src/web/README.md), [models](./src/models/README.md)) detallan su código.
 
 **Equipo:** Ramón Moncholí (Data/BI) · Roberto Raya (ML/BI) · Pedro Sandoval (Platform/BI: API, auth, Docker, CI y repositorio). Frontend: todos. Diseño de Fase 1 en `docs/` (`diapositivas_fase1.txt` y `.pptx`).
 
@@ -18,9 +18,12 @@ Documento técnico de referencia del sistema **tal y como está implementado** (
 | Panel admin: KPIs, catálogo, usuarios, uso | Completo; las gráficas necesitan datos de uso (no hay script de simulación) |
 | Docker: modo local (Postgres + Mongo en contenedores) y modo nube (Neon + Atlas) | Completo |
 | CI: lint, build web, pruebas del motor y de la API, build de las imágenes | Completo |
-| Endurecimiento de la API (límite de intentos, `/salud` real, versiones fijadas) | Parcial → NF4 |
-| Pipeline de ingesta (`src/ingestion/`) y datos de uso simulados | Pendiente → NF4 |
-| Colaborativo, MLflow, exportar KPIs a CSV, ajustar el motor desde el panel | Opcional → NF4 |
+| Endurecimiento de la API (límite de intentos, `/salud` real, versiones fijadas, validaciones, errores) | Completo (NF4) |
+| Arranque con un comando (`arrancar.sh` / `arrancar.ps1` / `Makefile`) y CI que lo prueba | Completo (NF4) |
+| Monitorización (`/admin/metricas`, logs por petición) y versionado del modelo (`modelo.json`) | Completo (NF4) |
+| Datos de uso simulados para el panel y reentrenamiento con comprobaciones | Completo (NF4) |
+| Despliegue público | No desplegado: justificación y plan en `docs/DESPLIEGUE.md` |
+| Pipeline de ingesta automática (`src/ingestion/`), colaborativo, MLflow, exportar KPIs | Fuera del alcance final |
 
 **Fuera de alcance:** usuarios reales y producción, recuperar contraseña, reproducir vídeo, series, pagos, app móvil, almacenar imágenes (se usa el CDN de TMDB), tiempo real/Spark/redes neuronales.
 
@@ -120,7 +123,7 @@ Documentación interactiva en `/docs` (OpenAPI). Todas las rutas, salvo las púb
 | Catálogo | `GET /generos` (pública) · `GET /peliculas` (pública para «mejor valoradas»; `?ids=` exige sesión; `genero`, `orden`, `limite`) · `GET /peliculas/buscar?q=` · `GET /peliculas/{id}` (con similares) · `GET /onboarding/peliculas?generos=` |
 | Recomendaciones | `GET /recomendaciones?n=10&cola_larga=false` (guarda lo servido en `recommendations`) |
 | Biblioteca | `GET/PUT/DELETE /valoraciones[/{id}]` · `GET/POST/DELETE /descartes[/{id}]` · `GET/PUT/DELETE /lista[/{id}]` |
-| Admin (rol `admin`) | `GET /admin/kpis?dias=` · `GET /admin/peliculas?buscar&nunca_recomendadas&pagina&tam&orden` · `GET /admin/usuarios?buscar&estado` · `PATCH`/`DELETE /admin/usuarios/{id}` · `GET /admin/uso?dias=` |
+| Admin (rol `admin`) | `GET /admin/kpis?dias=` · `GET /admin/peliculas?buscar&nunca_recomendadas&pagina&tam&orden` · `GET /admin/usuarios?buscar&estado` · `PATCH`/`DELETE /admin/usuarios/{id}` · `GET /admin/uso?dias=` · `GET /admin/metricas` |
 
 El contrato JSON que consume la web está en `src/web/README.md`. Errores de validación: `422` con `detail` en castellano.
 
@@ -132,7 +135,8 @@ El contrato JSON que consume la web está en `src/web/README.md`. Errores de val
 - Contraseñas con bcrypt (coste 12). JWT HS256, caducidad `JWT_DIAS` (7), `sub` = id de usuario.
 - Roles con `require_admin` (403). Mensaje de login genérico. Secretos solo en `.env`; el proceso no arranca sin `JWT_SECRET`.
 - CORS acotado a `CORS_ORIGINS`. Contenedor de la API sin privilegios (usuario `cinestart`).
-- **Pendientes (NF4):** límite de contraseña a 72 bytes (bcrypt), límite de intentos de login, longitud mínima de `JWT_SECRET`, `/salud` que compruebe de verdad las bases (503 si Postgres falla), índice único en `lower(alias)`, cierre limpio de Mongo/TMDB, `LOG_LEVEL` sin datos personales, versiones `==` en `requirements.txt`.
+- **Añadido en NF4:** contraseña de 8 caracteres a 72 bytes (bcrypt 5 rechaza las más largas con un error; ahora es un 422 claro); límite de intentos de login (5 fallos por alias o 20 por IP en 15 min → `429` con `Retry-After`); `JWT_SECRET` de 32+ caracteres o la API no arranca; longitudes máximas en todos los formularios y en las búsquedas; géneros 0–3 y existentes; índice único `users_alias_lower_uk` sobre `lower(alias)` (y `409` si dos registros chocan); si Mongo no guarda el email se deshace el registro; `/salud` con comprobación real (503 si cae PostgreSQL); cierre limpio de Mongo y TMDB; logs sin datos personales (`LOG_LEVEL`); errores no controlados → `500` en JSON con id de petición, sin trazas; cabeceras `X-Content-Type-Options`, `Referrer-Policy` (API) y `X-Frame-Options`, `Permissions-Policy` (nginx); versiones `==` en `requirements.txt`.
+- **Sin hacer (riesgo aceptado para un entorno académico):** CSP estricta, revocación de tokens antes de caducar, HTTPS (lo daría el proveedor al desplegar), límite de peticiones global.
 
 ---
 
@@ -161,12 +165,12 @@ Contexto de build = raíz del repo.
 | Lint | `ruff check src` (`ruff.toml`: reglas `E`,`F`) | sin errores |
 | Build de la web | `npm ci && npm run build` en `src/web` | correcto |
 | Coherencia del motor (9) | `src/models/prueba_motor.py` | `TODO BIEN` |
-| API (53 comprobaciones: auth, roles, onboarding, recomendaciones, biblioteca, admin, KPIs) | `src/api/prueba_api.py` con `PRUEBA_PG` y mongomock + TMDB simulado | `TODO BIEN` (sale con código 1 si algo falla) |
-| Build de las imágenes | `docker build` de `api.Dockerfile` y `web.Dockerfile` | correcto |
+| API (71 comprobaciones: auth, roles, límite de intentos, validaciones, onboarding, recomendaciones, biblioteca, admin, KPIs, métricas, errores, `/salud`) | `src/api/prueba_api.py` con `PRUEBA_PG` y mongomock + TMDB simulado | `TODO BIEN` (sale con código 1 si algo falla) |
+| Arranque completo | `./arrancar.sh local --demo` + `curl` a `/salud`, a la web y a sus cabeceras | todo responde |
 
 `prueba_api.py` necesita la base **recién sembrada** (4.803 películas y sin otros usuarios): con datos de otras pruebas fallan 2 comprobaciones (aceptación y reparto de «Matrix»). `docker compose ... down -v` y repetir.
 
-**GitHub Actions** (`.github/workflows/ci.yml`): se ejecuta en cada PR, en cada push a `main` y en los tags `nf*`. Jobs: `Lint`, `Build de la web`, `Pruebas del motor`, `Pruebas de la API` (Postgres 16 sembrado con la misma semilla que Docker local) y `Build de las imágenes Docker`. Los logs de las pruebas se publican como artefactos. Sin secretos reales: la CI no usa Neon, Atlas ni TMDB.
+**GitHub Actions** (`.github/workflows/ci.yml`): se ejecuta en cada PR, en cada push a `main` y en los tags `nf*`. Se ejecuta también en los tags `v*`. Jobs: `Lint`, `Build de la web`, `Pruebas del motor`, `Pruebas de la API` (Postgres 16 sembrado con la misma semilla que Docker local, más la herramienta de datos simulados) y `Arranque con un comando` (construye las imágenes y levanta todo con `./arrancar.sh local --demo`). Los logs de las pruebas se publican como artefactos. Sin secretos reales: la CI no usa Neon, Atlas ni TMDB.
 
 ---
 

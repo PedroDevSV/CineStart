@@ -31,15 +31,17 @@ Las claves van en `api/.env`, que no se sube a GitHub. Para otro ordenador, copi
 
 | Archivo | Qué hace |
 |---|---|
-| `main.py` | Crea la app, CORS, conecta todo al arrancar y registra las rutas |
+| `main.py` | Crea la app, CORS, middleware de logs/métricas/cabeceras, `/salud`, conecta todo al arrancar y lo cierra al parar |
 | `config.py` | Lee el `.env` |
 | `db.py` | Pool de conexiones a Neon y ayudas (`filas`, `fila`, `ejecutar`, `transaccion`) |
 | `mongo.py` | Fichas de película (`movie_details`) y email de cada usuario (`user_contacts`) |
 | `tmdb.py` | Llamadas a TMDB: póster, sinopsis en castellano, búsqueda y películas nuevas |
 | `catalogo.py` | Catálogo en memoria + motor de recomendación + lo que falta de TMDB |
-| `seguridad.py` | bcrypt, JWT y las dependencias `get_user` / `require_admin` |
+| `seguridad.py` | bcrypt (máx. 72 bytes), JWT, límite de intentos de login y las dependencias `get_user` / `require_admin` |
+| `monitor.py` | Contadores en memoria para `GET /admin/metricas` (peticiones por ruta, p50/p95, errores 5xx) |
 | `rutas/` | `auth`, `peliculas` (y recomendaciones), `biblioteca`, `admin` |
-| `prueba_api.py` | 53 comprobaciones de toda la API contra una copia local exacta del esquema de Neon (`sql/esquema_local.sql`), sin tocar los servicios reales |
+| `herramientas/` | `crear_admin.py` (crear o promover un admin) y `simular_uso.py` (usuarios `sim_*` con uso simulado para el panel; no escribe en Neon sin `--permitir-nube`) |
+| `prueba_api.py` | 71 comprobaciones de toda la API contra una copia local exacta del esquema de Neon (`sql/esquema_local.sql`), sin tocar los servicios reales |
 
 ## Cómo usa cada servicio
 
